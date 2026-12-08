@@ -5,6 +5,8 @@ on:
     branches: ['**']
     paths:
       - 'src/protocols/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - 'workflows/**'
       - '.github/workflows/protocol-test.yml'
   pull_request:
@@ -28,12 +30,6 @@ jobs:
           apt-get install -y --no-install-recommends ca-certificates curl git build-essential pkg-config cmake clang libclang-dev llvm-dev python3 python3-pip sudo zstd wget
           echo "LIBCLANG_PATH=$(llvm-config --libdir)" >> "$GITHUB_ENV"
           pip3 install --break-system-packages pyyaml
-
-      - name: Install Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.26.4'
-          cache: false
 
       - name: Checkout NodeRS
         uses: actions/checkout@v5
@@ -72,12 +68,26 @@ jobs:
       - name: Build noders binary
         run: cargo build
 
-      - name: Build mihomo Alpha from source
+      - name: Install official mihomo releases
+        shell: bash
+        env:
+          # Pin the latest stable release for reproducible interoperability tests.
+          MIHOMO_RELEASE: v1.19.34
+          MIHOMO_ISSUE_RELEASE: v1.19.13
         run: |
-          git clone --depth=1 -b Alpha https://github.com/MetaCubeX/mihomo.git /tmp/mihomo-src
-          cd /tmp/mihomo-src
-          CGO_ENABLED=0 go build -tags with_gvisor -trimpath -ldflags '-s -w' -o /tmp/mihomo .
-          /tmp/mihomo -v
+          set -euo pipefail
+          install_mihomo() {
+            local version="$1" output="$2"
+            local asset="mihomo-linux-amd64-compatible-${version}.gz"
+            curl --fail --location --retry 3 \
+              "https://github.com/MetaCubeX/mihomo/releases/download/${version}/${asset}" \
+              --output "${output}.gz"
+            gzip -dc "${output}.gz" > "${output}"
+            chmod +x "${output}"
+            "${output}" -v
+          }
+          install_mihomo "$MIHOMO_RELEASE" /tmp/mihomo
+          install_mihomo "$MIHOMO_ISSUE_RELEASE" /tmp/mihomo-issue-12
 
       - name: Run protocol integration test
         env:
@@ -105,6 +115,17 @@ jobs:
                 --aerion-bin "${AERION_DIR}/target/debug/aerion" \
                 --noders-bin "${PWD}/target/debug/noders" \
                 --mihomo-bin /tmp/mihomo \
+                --verbose
+              ;;
+          esac
+          # Keep the exact client version reported in NodeRS issue #12.
+          case ",${PROTO}," in
+            ,,|*,hysteria2,*)
+              python3 workflows/test_all_protocols_mihomo.py \
+                --only-protocols hysteria2 \
+                --aerion-bin "${AERION_DIR}/target/debug/aerion" \
+                --noders-bin "${PWD}/target/debug/noders" \
+                --mihomo-bin /tmp/mihomo-issue-12 \
                 --verbose
               ;;
           esac

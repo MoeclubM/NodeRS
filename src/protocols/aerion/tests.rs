@@ -3,6 +3,64 @@ use serde_json::json;
 use super::*;
 
 #[tokio::test]
+async fn file_backed_tls_identities_are_watched_for_all_tls_protocols() -> anyhow::Result<()> {
+    let users = vec![PanelUser {
+        id: 1001,
+        uuid: "a3482e88-686a-4a58-8126-99c9df64b7bf".to_string(),
+        password: "password-secret".to_string(),
+        email: "alice@example.com".to_string(),
+        ..Default::default()
+    }];
+    for protocol in [
+        ProtocolKind::Anytls,
+        ProtocolKind::Hysteria2,
+        ProtocolKind::Naive,
+        ProtocolKind::Trojan,
+        ProtocolKind::Tuic,
+        ProtocolKind::Vless,
+        ProtocolKind::Vmess,
+    ] {
+        let mut remote = NodeConfigResponse {
+            server_port: 8443,
+            server_name: "node.example.com".to_string(),
+            tls: Some(json!(1)),
+            cert_config: Some(crate::panel::CertConfig {
+                cert_mode: "file".to_string(),
+                cert_path: "test-fullchain.pem".to_string(),
+                key_path: "test-privkey.pem".to_string(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let config = build_server_config(protocol, &remote, &users).await?;
+        let paths = collect_watched_tls_files(&config)
+            .await
+            .into_iter()
+            .map(|(path, _)| path)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            paths,
+            vec![
+                PathBuf::from("test-fullchain.pem"),
+                PathBuf::from("test-privkey.pem")
+            ],
+            "{}",
+            protocol.as_str()
+        );
+
+        // Self-signed identities are inline and have no files to monitor.
+        remote.cert_config = None;
+        let config = build_server_config(protocol, &remote, &users).await?;
+        assert!(
+            collect_watched_tls_files(&config).await.is_empty(),
+            "{}",
+            protocol.as_str()
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn builds_sudoku_with_distinct_users_and_dynamic_revoke() -> anyhow::Result<()> {
     let remote: NodeConfigResponse = serde_json::from_value(json!({
         "protocol":"sudoku", "listen_ip":"0.0.0.0", "server_port":8443,

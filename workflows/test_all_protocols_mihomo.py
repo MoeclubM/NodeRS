@@ -493,6 +493,15 @@ class MihomoProtocolTester:
                     return False, f"aerion client not started (rc={rc}): {logs[-500:] if logs else 'no output'}"
                 self.log("aerion SOCKS5 client ready")
             else:
+                # Issue #12: a wrong credential must reach HTTP/3 auth and be
+                # rejected; the correct credential must then pass TCP and UDP.
+                if self.protocol == "hysteria2":
+                    rejected, reason = self._hy2_wrong_password_test(
+                        server_port, tcp_echo_port, pw, uuid_val)
+                    if not rejected:
+                        return False, f"HY2 negative authentication: {reason}"
+                    self.log("wrong password rejected at HTTP/3 auth (PASS)")
+
                 config = generate_mihomo_config(
                     self.protocol, server_port, pw, uuid_val,
                     self.mixed_port, self.socks_port)
@@ -569,6 +578,46 @@ class MihomoProtocolTester:
             return False, str(exc)
         finally:
             self.cleanup()
+
+    def _hy2_wrong_password_test(self, server_port, echo_port, password, uuid_val):
+        import yaml
+
+        # Use a fresh mihomo process and an isolated config directory so no
+        # authenticated QUIC connection or cached config is reused.
+        with tempfile.TemporaryDirectory(prefix="hy2-wrong-", dir=self.workdir) as workdir:
+            port = free_port()
+            socks_port = free_port()
+            while socks_port == port:
+                socks_port = free_port()
+            config = generate_mihomo_config(
+                "hysteria2", server_port, password + "-wrong", uuid_val,
+                port, socks_port)
+            config_path = Path(workdir) / "config.yaml"
+            log_path = Path(workdir) / "mihomo.log"
+            config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+            with log_path.open("w", encoding="utf-8") as log:
+                proc = subprocess.Popen(
+                    [str(self.mihomo_bin), "-f", str(config_path), "-d", workdir],
+                    cwd=workdir, stdout=log, stderr=subprocess.STDOUT)
+                try:
+                    if not wait_for_server("127.0.0.1", port, timeout=15):
+                        return False, "wrong-password mihomo did not start"
+                    ok, detail = self._socks_echo_test(port, echo_port, b"wrong-auth")
+                    if ok:
+                        return False, "wrong password unexpectedly reached TCP echo"
+                    if proc.poll() is not None:
+                        return False, "wrong-password mihomo exited during test"
+                finally:
+                    kill_process(proc, "mihomo wrong-password")
+
+            logs = log_path.read_text(encoding="utf-8", errors="replace")
+            # Both the reported and current releases emit this error after
+            # receiving an HTTP response other than HY2's success status 233.
+            # A TLS failure, timeout, or dead client must not count as success.
+            if "authentication failed, status code: 200" not in logs:
+                return False, f"{detail}; missing HTTP/3 auth rejection: {logs[-1500:]}"
+            return True, detail
 
     def _extract_server_port(self, log_out):
         import re

@@ -1224,24 +1224,40 @@ async fn file_fingerprint(path: &std::path::Path) -> Option<(u64, SystemTime)> {
 async fn collect_watched_tls_files(
     config: &BuiltServerConfig,
 ) -> Vec<(PathBuf, Option<(u64, SystemTime)>)> {
+    // File-backed identities must be watched for every TLS listener. Inline and
+    // generated identities have empty paths and are deliberately excluded.
     let mut paths = Vec::new();
-    if let BuiltServerConfig::Flux(flux_cfg) = config {
-        for listener in &flux_cfg.listeners {
-            if let Some(material) = &listener.tls_material {
-                if let Some(cert) = &material.cert_path
-                    && !cert.as_os_str().is_empty()
-                    && !paths.contains(cert)
-                {
-                    paths.push(cert.clone());
-                }
-                if let Some(key) = &material.key_path
-                    && !key.as_os_str().is_empty()
-                    && !paths.contains(key)
-                {
-                    paths.push(key.clone());
+    let mut add_pair = |cert: Option<&PathBuf>, key: Option<&PathBuf>| {
+        for path in [cert, key].into_iter().flatten() {
+            if !path.as_os_str().is_empty() && !paths.contains(path) {
+                paths.push(path.clone());
+            }
+        }
+    };
+    match config {
+        BuiltServerConfig::Anytls(cfg) => add_pair(Some(&cfg.cert_path), Some(&cfg.key_path)),
+        BuiltServerConfig::Hysteria2(cfg) => add_pair(Some(&cfg.cert_path), Some(&cfg.key_path)),
+        BuiltServerConfig::Naive(cfg) => add_pair(Some(&cfg.cert_path), Some(&cfg.key_path)),
+        BuiltServerConfig::Trojan(cfg) => add_pair(Some(&cfg.cert_path), Some(&cfg.key_path)),
+        BuiltServerConfig::Tuic(cfg) => add_pair(Some(&cfg.cert_path), Some(&cfg.key_path)),
+        BuiltServerConfig::Vless(cfg) if cfg.tls => {
+            add_pair(Some(&cfg.cert_path), Some(&cfg.key_path));
+        }
+        BuiltServerConfig::Vmess(cfg) if cfg.tls => {
+            add_pair(cfg.cert_path.as_ref(), cfg.key_path.as_ref());
+        }
+        BuiltServerConfig::Flux(cfg) => {
+            for listener in &cfg.listeners {
+                if let Some(material) = &listener.tls_material {
+                    add_pair(material.cert_path.as_ref(), material.key_path.as_ref());
                 }
             }
         }
+        BuiltServerConfig::Mieru(_)
+        | BuiltServerConfig::Shadowsocks(_)
+        | BuiltServerConfig::Sudoku(_)
+        | BuiltServerConfig::Vless(_)
+        | BuiltServerConfig::Vmess(_) => {}
     }
     let mut out = Vec::with_capacity(paths.len());
     for path in paths {
