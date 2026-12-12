@@ -46,5 +46,8 @@ jobs:
       - name: Run formatter check
         run: cargo fmt --check
 
+      - name: Check locked dependencies and targets
+        run: cargo check --locked --offline --all-targets
+
       - name: Run tests
         run: cargo test --locked --offline

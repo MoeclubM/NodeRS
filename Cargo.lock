@@ -25,7 +25,7 @@ dependencies = [
 [[package]]
 name = "aerion"
 version = "0.1.0"
-source = "git+https://github.com/MoeclubM/Aerion.git?rev=7e978b4cd826602af5779354d0c80b8a23d819ce#7e978b4cd826602af5779354d0c80b8a23d819ce"
+source = "git+https://github.com/MoeclubM/Aerion.git?rev=de527b2ab2e1324435273e584dbe05435d97d534#de527b2ab2e1324435273e584dbe05435d97d534"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm 0.10.3",
@@ -2268,7 +2268,7 @@ dependencies = [
 
 [[package]]
 name = "noders"
-version = "0.1.56"
+version = "0.1.57"
 dependencies = [
  "aerion",
  "anyhow",

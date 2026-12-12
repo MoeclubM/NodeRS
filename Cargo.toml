@@ -1,12 +1,12 @@
 [package]
 name = "noders"
-version = "0.1.56"
+version = "0.1.57"
 edition = "2024"
 license = "MIT"
 
 [dependencies]
 anyhow = "1.0.104"
-aerion = { git = "https://github.com/MoeclubM/Aerion.git", rev = "7e978b4cd826602af5779354d0c80b8a23d819ce" }
+aerion = { git = "https://github.com/MoeclubM/Aerion.git", rev = "de527b2ab2e1324435273e584dbe05435d97d534" }
 base64 = "0.22.1"
 boring = "5.3.0"
 futures-util = "0.3.34"
