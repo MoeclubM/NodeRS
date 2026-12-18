@@ -6,7 +6,7 @@ license = "MIT"
 
 [dependencies]
 anyhow = "1.0.104"
-aerion = { git = "https://github.com/MoeclubM/Aerion.git", rev = "b12ed92ee198d6d1ac7ec070f9f66825ce2979db" }
+aerion = { git = "https://github.com/MoeclubM/Aerion.git", rev = "f5c1db1df162f6246e4ca0fe5eafd590dee063db" }
 base64 = "0.22.1"
 boring = "5.3.0"
 futures-util = "0.3.34"
